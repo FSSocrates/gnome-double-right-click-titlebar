@@ -3,7 +3,8 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const ACTION_DELAY_MS = 100;
+const DEFAULT_ACTION_DELAY_MS = 150;
+const MIN_INTERVAL_MS = 50;
 
 export default class DoubleRightClickTitlebarExtension extends Extension {
     enable() {
@@ -13,9 +14,31 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         this._pendingWindowId = null;
         this._actionTimerId = null;
 
+        this._action = this._settings.get_string('double-right-click-action');
+        this._intervalMs = Math.max(
+            MIN_INTERVAL_MS,
+            this._settings.get_int('double-click-interval-ms')
+        );
+
+        this._actionChangedId = this._settings.connect(
+            'changed::double-right-click-action',
+            () => {
+                this._action = this._settings.get_string('double-right-click-action');
+            }
+        );
+
+        this._intervalChangedId = this._settings.connect(
+            'changed::double-click-interval-ms',
+            () => {
+                this._intervalMs = Math.max(
+                    MIN_INTERVAL_MS,
+                    this._settings.get_int('double-click-interval-ms')
+                );
+            }
+        );
+
         const mgr = Main.wm._windowMenuManager;
         if (!mgr || typeof mgr.showWindowMenuForWindow !== 'function') {
-            console.log('[drc-titlebar] showWindowMenuForWindow not available');
             return;
         }
 
@@ -23,52 +46,62 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         this._origShowMenu = mgr.showWindowMenuForWindow;
 
         mgr.showWindowMenuForWindow = function (win, menuType, rect) {
-            const action = ext._settings.get_string('double-right-click-action');
-            if (action === 'none' || !win || win.window_type !== Meta.WindowType.NORMAL) {
-                return ext._origShowMenu.call(this, win, menuType, rect);
-            }
-
-            if (menuType !== Meta.WindowMenuType.WM) {
+            const action = ext._action;
+            if (
+                action === 'none' ||
+                !win ||
+                win.window_type !== Meta.WindowType.NORMAL ||
+                menuType !== Meta.WindowMenuType.WM
+            ) {
                 return ext._origShowMenu.call(this, win, menuType, rect);
             }
 
             const winId = win.get_id();
             const managerRef = this;
 
-            // Second right-click on the same window before the wait timer expires
             if (ext._pendingTimerId !== null && ext._pendingWindowId === winId) {
                 ext._clearPendingTimer();
-                ext._scheduleAction(win, action);
+                ext._scheduleAction(win, winId, action);
                 return;
             }
 
-            // If a timer was already running for another window, clear it first
             if (ext._pendingTimerId !== null) {
-                ext._flushPendingMenu();
+                ext._clearPendingTimer();
             }
 
-            const intervalMs = Math.max(50, ext._settings.get_int('double-click-interval-ms'));
             ext._pendingWindowId = winId;
+            ext._pendingTimerId = GLib.timeout_add(
+                GLib.PRIORITY_DEFAULT,
+                ext._intervalMs,
+                () => {
+                    ext._pendingTimerId = null;
+                    ext._pendingWindowId = null;
 
-            ext._pendingTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, intervalMs, () => {
-                ext._pendingTimerId = null;
-                ext._pendingWindowId = null;
-
-                if (managerRef && ext._origShowMenu) {
-                    ext._origShowMenu.call(managerRef, win, menuType, rect);
+                    if (managerRef && ext._origShowMenu) {
+                        ext._origShowMenu.call(managerRef, win, menuType, rect);
+                    }
+                    return GLib.SOURCE_REMOVE;
                 }
-                return GLib.SOURCE_REMOVE;
-            });
+            );
         };
     }
 
-    _scheduleAction(win, action) {
+    _scheduleAction(win, expectedWinId, action) {
         this._clearActionTimer();
-        this._actionTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ACTION_DELAY_MS, () => {
-            this._actionTimerId = null;
-            this._runAction(win, action);
-            return GLib.SOURCE_REMOVE;
-        });
+        this._actionTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            DEFAULT_ACTION_DELAY_MS,
+            () => {
+                this._actionTimerId = null;
+
+                if (!win || typeof win.get_id !== 'function' || win.get_id() !== expectedWinId) {
+                    return GLib.SOURCE_REMOVE;
+                }
+
+                this._runAction(win, action);
+                return GLib.SOURCE_REMOVE;
+            }
+        );
     }
 
     _clearActionTimer() {
@@ -84,10 +117,6 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
             this._pendingTimerId = null;
         }
         this._pendingWindowId = null;
-    }
-
-    _flushPendingMenu() {
-        this._clearPendingTimer();
     }
 
     _runAction(win, action) {
@@ -153,11 +182,22 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         this._clearPendingTimer();
         this._clearActionTimer();
 
+        if (this._settings) {
+            if (this._actionChangedId) {
+                this._settings.disconnect(this._actionChangedId);
+                this._actionChangedId = null;
+            }
+            if (this._intervalChangedId) {
+                this._settings.disconnect(this._intervalChangedId);
+                this._intervalChangedId = null;
+            }
+            this._settings = null;
+        }
+
         const mgr = Main.wm._windowMenuManager;
         if (mgr && this._origShowMenu) {
             mgr.showWindowMenuForWindow = this._origShowMenu;
             this._origShowMenu = null;
         }
-        this._settings = null;
     }
 }
