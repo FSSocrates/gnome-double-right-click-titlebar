@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.gnome-double-right-click-titlebar.TitlebarAction">
+    <value nick="toggle-shade" value="0"/>
+    <value nick="toggle-maximize" value="1"/>
+    <value nick="toggle-maximize-horizontal" value="2"/>
+    <value nick="toggle-maximize-vertical" value="3"/>
+    <value nick="minimize" value="4"/>
+    <value nick="none" value="5"/>
+    <value nick="lower" value="6"/>
+    <value nick="menu" value="7"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.gnome-double-right-click-titlebar"
+          path="/org/gnome/shell/extensions/gnome-double-right-click-titlebar/">
+    <key name="double-right-click-action"
+         enum="org.gnome.shell.extensions.gnome-double-right-click-titlebar.TitlebarAction">
+      <default>'minimize'</default>
+      <summary>Double right-click titlebar action</summary>
+      <description>Action performed when double right-clicking a window titlebar.</description>
+    </key>
+    <key name="double-click-interval-ms" type="i">
+      <range min="150" max="800"/>
+      <default>350</default>
+      <summary>Double-click interval in milliseconds</summary>
+      <description>Maximum time between two right-clicks to count as a double-click.</description>
+    </key>
+    <key name="titlebar-height-px" type="i">
+      <range min="20" max="120"/>
+      <default>48</default>
+      <summary>Titlebar detection height in pixels</summary>
+      <description>Vertical hit area from the top of the window frame treated as the titlebar.</description>
+    </key>
+  </schema>
+</schemalist>
