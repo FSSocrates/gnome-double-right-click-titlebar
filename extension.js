@@ -3,7 +3,7 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const ACTION_DELAY_MS = 150;
+const ACTION_DELAY_MS = 100;
 
 export default class DoubleRightClickTitlebarExtension extends Extension {
     enable() {
