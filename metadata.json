@@ -1,0 +1,8 @@
+{
+  "uuid": "gnome-double-right-click-titlebar@fssocrates.github.io",
+  "name": "Double Right-Click Titlebar Actions",
+  "description": "Triggers configurable window actions on double right-clicking a titlebar.",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.gnome-double-right-click-titlebar",
+  "url": "https://github.com/FSSocrates/gnome-double-right-click-titlebar"
+}
