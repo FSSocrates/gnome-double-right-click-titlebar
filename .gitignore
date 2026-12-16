@@ -1,0 +1,12 @@
+# Compiled GSettings schemas
+schemas/gschemas.compiled
+
+# Packaged extension archives
+*.shell-extension.zip
+
+# Temporary / backup / editor files
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
