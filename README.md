@@ -31,7 +31,7 @@ Once approved, install directly from [extensions.gnome.org](https://extensions.g
 ### Manual Installation from Source
 
 ```bash
-git clone [https://github.com/FSSocrates/gnome-double-right-click-titlebar.git](https://github.com/FSSocrates/gnome-double-right-click-titlebar.git)
+git clone https://github.com/FSSocrates/gnome-double-right-click-titlebar.git
 cd gnome-double-right-click-titlebar
 glib-compile-schemas schemas
 gnome-extensions pack --force --schema=schemas/org.gnome.shell.extensions.gnome-double-right-click-titlebar.gschema.xml .
