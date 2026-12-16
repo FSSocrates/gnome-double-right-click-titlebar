@@ -3,12 +3,15 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+const ACTION_DELAY_MS = 150;
+
 export default class DoubleRightClickTitlebarExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._origShowMenu = null;
         this._pendingTimerId = null;
         this._pendingWindowId = null;
+        this._actionTimerId = null;
 
         const mgr = Main.wm._windowMenuManager;
         if (!mgr || typeof mgr.showWindowMenuForWindow !== 'function') {
@@ -32,14 +35,14 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
             const winId = win.get_id();
             const managerRef = this;
 
-            // Second right-click on the same window before the timer expires
+            // Second right-click on the same window before the wait timer expires
             if (ext._pendingTimerId !== null && ext._pendingWindowId === winId) {
                 ext._clearPendingTimer();
-                ext._runAction(win, action);
+                ext._scheduleAction(win, action);
                 return;
             }
 
-            // If a timer was already running for a different window, flush it first
+            // If a timer was already running for another window, clear it first
             if (ext._pendingTimerId !== null) {
                 ext._flushPendingMenu();
             }
@@ -59,6 +62,22 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         };
     }
 
+    _scheduleAction(win, action) {
+        this._clearActionTimer();
+        this._actionTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ACTION_DELAY_MS, () => {
+            this._actionTimerId = null;
+            this._runAction(win, action);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _clearActionTimer() {
+        if (this._actionTimerId !== null) {
+            GLib.source_remove(this._actionTimerId);
+            this._actionTimerId = null;
+        }
+    }
+
     _clearPendingTimer() {
         if (this._pendingTimerId !== null) {
             GLib.source_remove(this._pendingTimerId);
@@ -68,7 +87,6 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
     }
 
     _flushPendingMenu() {
-        // Let any prior pending click pass through cleanly before starting a new wait
         this._clearPendingTimer();
     }
 
@@ -133,6 +151,7 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
 
     disable() {
         this._clearPendingTimer();
+        this._clearActionTimer();
 
         const mgr = Main.wm._windowMenuManager;
         if (mgr && this._origShowMenu) {
