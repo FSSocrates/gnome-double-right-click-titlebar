@@ -12,7 +12,11 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         this._lastWindowId = null;
 
         this._stageEventId = global.stage.connect('captured-event', (_actor, event) => {
-            if (event.type() !== Clutter.EventType.BUTTON_PRESS)
+            const type = event.type();
+            const isPress = type === Clutter.EventType.BUTTON_PRESS;
+            const isRelease = type === Clutter.EventType.BUTTON_RELEASE;
+
+            if (!isPress && !isRelease)
                 return Clutter.EVENT_PROPAGATE;
 
             if (event.get_button() !== RIGHT_BUTTON)
@@ -39,6 +43,10 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
             if (!inTitlebar)
                 return Clutter.EVENT_PROPAGATE;
 
+            // Only count the click once per press
+            if (!isPress)
+                return Clutter.EVENT_STOP;
+
             const now = event.get_time();
             const interval = this._settings.get_int('double-click-interval-ms');
             const winId = win.get_id();
@@ -52,7 +60,9 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
 
             this._lastClickTime = now;
             this._lastWindowId = winId;
-            return Clutter.EVENT_PROPAGATE;
+
+            // Swallow the first right-click so the window menu does not pop up and toggle off
+            return Clutter.EVENT_STOP;
         });
     }
 
