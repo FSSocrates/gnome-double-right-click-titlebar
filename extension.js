@@ -6,9 +6,9 @@ import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 export default class DoubleRightClickTitlebarExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._lastClickUs = 0;
-        this._lastWindowId = null;
         this._origShowMenu = null;
+        this._pendingTimerId = null;
+        this._pendingWindowId = null;
 
         const mgr = Main.wm._windowMenuManager;
         if (!mgr || typeof mgr.showWindowMenuForWindow !== 'function') {
@@ -20,8 +20,6 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
         this._origShowMenu = mgr.showWindowMenuForWindow;
 
         mgr.showWindowMenuForWindow = function (win, menuType, rect) {
-            console.log(`[drc-titlebar] showWindowMenuForWindow win=${win ? win.get_title() : 'none'} type=${menuType}`);
-
             const action = ext._settings.get_string('double-right-click-action');
             if (action === 'none' || !win || win.window_type !== Meta.WindowType.NORMAL) {
                 return ext._origShowMenu.call(this, win, menuType, rect);
@@ -31,26 +29,47 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
                 return ext._origShowMenu.call(this, win, menuType, rect);
             }
 
-            const nowUs = GLib.get_monotonic_time();
-            const intervalUs = ext._settings.get_int('double-click-interval-ms') * 1000;
             const winId = win.get_id();
+            const managerRef = this;
 
-            if (winId === ext._lastWindowId && nowUs - ext._lastClickUs <= intervalUs) {
-                ext._lastClickUs = 0;
-                ext._lastWindowId = null;
-
-                if (this._manager && typeof this._manager.activeMenu !== 'undefined' && this._manager.activeMenu) {
-                    this._manager.activeMenu.close();
-                }
-
+            // Second right-click on the same window before the timer expires
+            if (ext._pendingTimerId !== null && ext._pendingWindowId === winId) {
+                ext._clearPendingTimer();
                 ext._runAction(win, action);
                 return;
             }
 
-            ext._lastClickUs = nowUs;
-            ext._lastWindowId = winId;
-            return ext._origShowMenu.call(this, win, menuType, rect);
+            // If a timer was already running for a different window, flush it first
+            if (ext._pendingTimerId !== null) {
+                ext._flushPendingMenu();
+            }
+
+            const intervalMs = Math.max(50, ext._settings.get_int('double-click-interval-ms'));
+            ext._pendingWindowId = winId;
+
+            ext._pendingTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, intervalMs, () => {
+                ext._pendingTimerId = null;
+                ext._pendingWindowId = null;
+
+                if (managerRef && ext._origShowMenu) {
+                    ext._origShowMenu.call(managerRef, win, menuType, rect);
+                }
+                return GLib.SOURCE_REMOVE;
+            });
         };
+    }
+
+    _clearPendingTimer() {
+        if (this._pendingTimerId !== null) {
+            GLib.source_remove(this._pendingTimerId);
+            this._pendingTimerId = null;
+        }
+        this._pendingWindowId = null;
+    }
+
+    _flushPendingMenu() {
+        // Let any prior pending click pass through cleanly before starting a new wait
+        this._clearPendingTimer();
     }
 
     _runAction(win, action) {
@@ -113,13 +132,13 @@ export default class DoubleRightClickTitlebarExtension extends Extension {
     }
 
     disable() {
+        this._clearPendingTimer();
+
         const mgr = Main.wm._windowMenuManager;
         if (mgr && this._origShowMenu) {
             mgr.showWindowMenuForWindow = this._origShowMenu;
             this._origShowMenu = null;
         }
         this._settings = null;
-        this._lastClickUs = 0;
-        this._lastWindowId = null;
     }
 }
